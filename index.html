@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>双语发音学习卡</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family:"Segoe UI","Noto Sans","Noto Sans JP",sans-serif; padding:20px; background:#f7fbff; color:#111; }
+  h2 { margin-top:0; }
+  textarea { width:100%; height:180px; padding:8px; box-sizing:border-box; font-family:monospace; resize:vertical; }
+  button { padding:10px 16px; border-radius:6px; border:none; cursor:pointer; font-size:14px; }
+  button.main { background:#0366d6; color:#fff; }
+  button.main:hover { background:#024ea1; }
+  button.clear { background:#f3f4f6; color:#333; border:1px solid #ddd; }
+  button.clear:hover { background:#e5e7eb; }
+  button.paste { background:#fef3c7; color:#92400e; border:1px solid #fde68a; }
+  button.paste:hover { background:#fcd34d; }
+  #output { margin-top:16px; white-space:pre-wrap; font-family:inherit; background:#fff; padding:12px; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,0.06); max-height:60vh; overflow:auto; }
+  .word { background:#e6f0ff; border-radius:6px; padding:2px 6px; margin:0 4px 4px 0; display:inline-flex; align-items:center; gap:6px; cursor:pointer; word-break:break-word; }
+  .word:hover { background:#cfe6ff; }
+  .flag { font-size:14px; user-select:none; }
+  .toggle { font-size:12px; border:none; background:transparent; cursor:pointer; padding:2px 4px; border-radius:4px; }
+  .controls { margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .note { color:#555; font-size:13px; }
+  .tiny { font-size:12px; color:#666; margin-left:6px; }
+</style>
+</head>
+<body>
+
+<h2>双语发音学习卡（Google TTS + 国旗 + 粘贴按钮）</h2>
+<p class="note">
+  粘贴或输入你的 % @ || 文本 → 点击“生成发音区块”。<br>
+  单词点击播放（Google TTS 🇯🇵🇻🇳），点击 ⇄ 切换语言并立即播放。
+</p>
+
+<textarea id="input" placeholder="粘贴你的带 % 和 @ 的原文……（保持原样）"></textarea>
+<div class="controls">
+  <button class="main" onclick="generate()">生成发音区块</button>
+  <button class="paste" onclick="pasteFromClipboard()">📋 粘贴内容</button>
+  <button class="clear" onclick="clearInput()">🧹 清空输入</button>
+  <span class="tiny">提示：单词点击发音，⇄ 切换语言</span>
+</div>
+
+<div id="output" role="region" aria-live="polite"></div>
+
+<script>
+/* ---------- Google TTS 播放 ---------- */
+function playGoogleTTS(text, lang) {
+  if(!text || text.trim()==='') return;
+  const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+encodeURIComponent(lang)+'&q='+encodeURIComponent(text);
+  const audio=new Audio(url);
+  audio.play().catch(err=>console.warn('播放失败',err));
+}
+
+/* ---------- 清空输入 ---------- */
+function clearInput() {
+  document.getElementById('input').value='';
+  document.getElementById('input').focus();
+  document.getElementById('output').innerHTML='';
+}
+
+/* ---------- 粘贴剪贴板内容 ---------- */
+async function pasteFromClipboard() {
+  try{
+    const text=await navigator.clipboard.readText();
+    clearInput();
+    document.getElementById('input').value=text;
+    document.getElementById('input').focus();
+  } catch(err){
+    alert('读取剪贴板失败，请确保浏览器允许访问剪贴板。');
+    console.error(err);
+  }
+}
+
+/* ---------- 语言检测 ---------- */
+function detectLangSmart(text){
+  if(!text) return 'vi';
+  if(/[ぁ-んァ-ン一-龯]/.test(text)) return 'ja';
+  const vietDiacritics=/[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
+  if(vietDiacritics.test(text)) return 'vi';
+  const lower=text.toLowerCase();
+  const vietnameseSeeds=['thit','nay','này','hoi','hơi','man','mặn','toi','tôi','ban','bạn','cai','cái','la','là','va','và','khong','không','co','có','nha','nhà','an','ăn','uong','uống','the','thế','mot','một'];
+  for(const w of vietnameseSeeds) if(lower.includes(w)) return 'vi';
+  const parts=lower.split(/\s+/).filter(Boolean);
+  if(parts.length>1){ let viCount=0; for(const p of parts) for(const s of vietnameseSeeds) if(p.includes(s)){viCount++;break;} if(viCount>=Math.max(1,Math.floor(parts.length/2))) return 'vi'; }
+  return 'vi';
+}
+
+/* ---------- HTML 转义 ---------- */
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ---------- 生成发音区块 ---------- */
+function generate(){
+  const raw=document.getElementById('input').value;
+  if(!raw){document.getElementById('output').textContent='请先输入内容。'; return;}
+  let html=escapeHtml(raw);
+  html=html.replace(/%([^%@\n]+?)@/g,(m,inner)=>{
+    const word=inner.trim();
+    const lang=detectLangSmart(word);
+    return '%'+makeWordHtml(word,lang)+'@';
+  });
+  html=html.replace(/^([^%@\n]+?)@/gm,(m,part)=>{
+    const word=part.trim();
+    const lang=detectLangSmart(word);
+    return makeWordHtml(word,lang)+'@';
+  });
+  document.getElementById('output').innerHTML=html;
+  attachListeners();
+}
+
+/* ---------- 生成单词块 ---------- */
+function makeWordHtml(word,lang){
+  const flag=(lang==='ja')?'🇯🇵':'🇻🇳';
+  const safeWord=escapeHtml(word);
+  return `<span class="word" data-original="${safeWord}" data-lang="${lang}">
+            <button class="toggle" title="切换语言 (日/越)" onclick="toggleLang(event,this)">⇄</button>
+            <span class="flag">${flag}</span>
+            <span class="text">${safeWord}</span>
+          </span>`;
+}
+
+/* ---------- 点击播放与切换语言 ---------- */
+function attachListeners(){
+  document.querySelectorAll('#output .word').forEach(span=>{
+    span.removeEventListener('click',onWordClick);
+    span.addEventListener('click',onWordClick);
+    updateFlag(span);
+  });
+}
+
+function onWordClick(e){
+  if(e.target.closest('.toggle')) return;
+  const span=e.currentTarget;
+  const text=span.getAttribute('data-original')||span.textContent;
+  const lang=span.getAttribute('data-lang')||'vi';
+  playGoogleTTS(text,lang);
+}
+
+function toggleLang(e,btn){
+  e.stopPropagation();
+  const span=btn.closest('.word');
+  if(!span) return;
+  const cur=span.getAttribute('data-lang')||'vi';
+  const next=(cur==='vi')?'ja':'vi';
+  span.setAttribute('data-lang',next);
+  updateFlag(span);
+  const text=span.getAttribute('data-original')||span.textContent;
+  playGoogleTTS(text,next);
+}
+
+function updateFlag(span){
+  const lang=span.getAttribute('data-lang')||'vi';
+  const flagEl=span.querySelector('.flag');
+  flagEl.textContent=(lang==='ja')?'🇯🇵':'🇻🇳';
+}
+
+/* ---------- 默认示例 ---------- */
+document.addEventListener('DOMContentLoaded',()=>{
+  const example=`この||肉||は||少し||しょっぱい||です！@
+Kono||niku||wa||sukoshi||shoppai||desu!
+这个肉有点咸！
+%
+Thịt|này|hơi|mặn!@
+这个肉有点咸！
+%
+この@（kono）（连体词）（中文释义：这个）%
+肉@（niku）（名词）（中文释义：肉）%
+は@（wa）（助词）（主题标记）（中文释义：表示主题）%
+少し@（sukoshi）（副词）（中文释义：一点，有点）%
+しょっぱい@（shoppai）（形容词）（中文释义：咸的）%
+です@（desu）（判断助动词）（中文释义：是，用于礼貌表达）%
+%
+Thịt@✅（名词）（中文释义：肉）%
+này@✅（指示词）（中文释义：这个）%
+hơi@✅（副词）（中文释义：有点，稍微）%
+mặn@✅（形容词）（中文释义：咸的）%`;
+  const area=document.getElementById('input');
+  if(!area.value) area.value=example;
+});
+</script>
+
+</body>
+</html>
