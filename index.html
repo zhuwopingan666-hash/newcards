@@ -44,12 +44,20 @@
 <div id="output" role="region" aria-live="polite"></div>
 
 <script>
-/* ---------- Google TTS 播放 ---------- */
-function playGoogleTTS(text, lang) {
+/* ---------- Google TTS 播放（fetch + Blob） ---------- */
+async function playGoogleTTS(text, lang){
   if(!text || text.trim()==='') return;
-  const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+encodeURIComponent(lang)+'&q='+encodeURIComponent(text);
-  const audio=new Audio(url);
-  audio.play().catch(err=>console.warn('播放失败',err));
+  try{
+    const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='
+              + encodeURIComponent(lang)+'&q='+encodeURIComponent(text);
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('网络错误或请求被阻止');
+    const blob = await res.blob();
+    const audio = new Audio(URL.createObjectURL(blob));
+    await audio.play();
+  } catch(err){
+    console.warn('播放失败', err);
+  }
 }
 
 /* ---------- 清空输入 ---------- */
